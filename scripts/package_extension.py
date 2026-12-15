@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import stat
 import subprocess
 import tarfile
@@ -17,7 +18,6 @@ import zipfile
 from pathlib import Path
 
 EXTENSION_ID = "flowsteward.airtable"
-VERSION = "1.0.8"
 TOP_FOLDER = "flowsteward_airtable"
 SOURCE_DATE_EPOCH = 1779400183
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
@@ -144,11 +144,14 @@ def package_extension(root: Path, target: str, out_dir: Path) -> Path:
     ):
         if Path(required) not in payload:
             raise ValueError(f"Required release file missing: {required}")
+    version = json.loads(payload[Path("extension.yaml")][0])["version"]
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Invalid extension release version")
     metadata = json.dumps({"runtime_target": target}, sort_keys=True).encode() + b"\n"
     if sum(len(data) for data, _ in payload.values()) + len(metadata) > MAX_UNCOMPRESSED_BYTES:
         raise ValueError("Extension archive exceeds installer uncompressed-size limit")
     out_dir.mkdir(parents=True, exist_ok=True)
-    destination = out_dir / f"{EXTENSION_ID}-{VERSION}-{target}.zip"
+    destination = out_dir / f"{EXTENSION_ID}-{version}-{target}.zip"
     descriptor, temporary = tempfile.mkstemp(prefix=".package-", suffix=".zip", dir=out_dir)
     os.close(descriptor)
     pending = Path(temporary)
